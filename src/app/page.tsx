@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { VideoUpload } from '@/components/forms/upload'
 import { ProductDetails } from '@/components/forms/product-details'
-import { VideoPlayer } from '@/components/video/player'
+import VideoPlayer from '@/components/video/player'
 import { motion } from 'framer-motion'
 import { Play, Sparkles, Zap } from 'lucide-react'
 export default function Home() {

@@ -1,5 +1,4 @@
 'use client'
-
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -71,9 +70,31 @@ export function ProductDetails({ onSubmit, uploadedVideo }: ProductDetailsProps)
 
       const scriptResult = await scriptResponse.json()
       
-      // Step 2: Start video generation
-      setProcessingStep('Starting AI video generation...')
-      
+      // Step 2: Store the video and start enhancement
+      setProcessingStep('Uploading and analyzing your TweetX video...')
+
+      // CREATE THE PROCESSING ID FIRST
+      const timestamp = Date.now()
+      const randomId = Math.random().toString(36).substring(2, 9)
+      const productName = data.name.toLowerCase().replace(/\s+/g, '_')
+      const processingId = `${productName}_${timestamp}_${randomId}`
+
+      // First, store the uploaded video with THIS processing ID
+      const formData = new FormData()
+      formData.append('video', uploadedVideo)
+      formData.append('processingId', processingId)  // Use the SAME ID
+      formData.append('productData', JSON.stringify(data))
+
+      const storeResponse = await fetch('/api/video/store', {
+        method: 'POST',
+        body: formData
+      })
+
+      if (!storeResponse.ok) {
+        throw new Error('Failed to store video')
+      }
+
+      // Now start video enhancement with THE SAME processing ID
       const videoResponse = await fetch('/api/video/generate', {
         method: 'POST',
         headers: {
@@ -81,25 +102,27 @@ export function ProductDetails({ onSubmit, uploadedVideo }: ProductDetailsProps)
         },
         body: JSON.stringify({
           script: scriptResult.script,
-          productData: data,
+          productData: {
+            ...data,
+            existingProcessingId: processingId  // Pass the SAME ID
+          },
           videoFile: {
             name: uploadedVideo.name,
-            size: uploadedVideo.size
+            size: uploadedVideo.size,
+            type: uploadedVideo.type
           }
         }),
       })
-
+      
       if (!videoResponse.ok) {
         throw new Error('Failed to start video generation')
       }
 
-      const videoResult = await videoResponse.json()
-      
-      // Return the data with script and processing ID
+      // Return with the SAME processing ID
       onSubmit({
         ...data,
         generatedScript: scriptResult.script,
-        processingId: videoResult.processingId
+        processingId  // This will now match the stored video ID
       })
       
     } catch (err) {

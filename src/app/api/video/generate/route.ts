@@ -12,40 +12,35 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       )
     }
 
-    console.log('🎬 Starting video generation for:', productData.name)
+    console.log('🎬 Starting browser-based AI video generation for:', productData.name)
 
-    // Use the real video generator
+    // Create enhancement config using existing system
     const generator = new RunwayVideoGenerator()
-    
-    const result = await generator.generateVideo({
+    const enhancementResult = await generator.generateVideo({
       script,
       productData,
-      // Note: We can't pass the actual file through JSON
-      // In production, you'd upload the file first
     })
 
-    console.log('🎬 Video generation result:', result)
-
-    if (result.success) {
-      return NextResponse.json({
-        success: true,
-        status: result.status,
-        message: result.status === 'completed' 
-          ? 'Video generation completed!' 
-          : 'Video generation started',
-        estimatedTime: result.estimatedTime || '30 seconds',
-        processingId: result.processingId,
-        videoUrl: result.videoUrl
-      })
-    } else {
-      throw new Error(result.error || 'Video generation failed')
+    if (!enhancementResult.success) {
+      throw new Error('Failed to create enhancement configuration')
     }
 
+    console.log('✅ Enhancement config ready for browser processing')
+
+    return NextResponse.json({
+      success: true,
+      status: 'ready_for_browser_processing',
+      message: 'Ready for AI video generation in browser',
+      processingId: enhancementResult.processingId,
+      enhancementData: enhancementResult.enhancementData,
+      estimatedTime: '30 seconds'
+    })
+
   } catch (error) {
-    console.error('❌ Video generation error:', error)
+    console.error('❌ AI Video generation setup error:', error)
     return NextResponse.json(
       { 
-        error: error instanceof Error ? error.message : 'Failed to generate video',
+        error: error instanceof Error ? error.message : 'Failed to setup AI video generation',
         success: false,
         status: 'failed'
       },

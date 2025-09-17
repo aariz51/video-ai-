@@ -1,273 +1,192 @@
 'use client'
-import React, { useState, useEffect } from 'react'
-import { Button } from '@/components/ui/button'
-import { Download, Play, Copy, CheckCircle, RefreshCw, Video } from 'lucide-react'
+
+import { useState, useRef, useEffect, useCallback } from 'react'
+import dynamic from 'next/dynamic'
+
+// Dynamically import AIVideoProcessor to avoid SSR issues
+const AIVideoProcessor = dynamic(() => import('./ai-processor'), {
+  ssr: false
+})
 
 interface VideoPlayerProps {
   script?: string
-  videoStructure?: string
+  videoStructure?: any
   uploadedVideo?: File | null
   productName?: string
   processingId?: string
+  productData?: any
+  enhancementConfig?: any
 }
 
-export function VideoPlayer({ script, videoStructure, uploadedVideo, productName, processingId }: VideoPlayerProps) {
-  const [copied, setCopied] = useState(false)
-  const [videoUrl, setVideoUrl] = useState<string | null>(null)
-  const [generatedVideoUrl, setGeneratedVideoUrl] = useState<string | null>(null)
-  const [processingStatus, setProcessingStatus] = useState<'processing' | 'completed' | 'failed'>('processing')
-  const [statusMessage, setStatusMessage] = useState('Generating your professional video...')
+export default function VideoPlayer({ 
+  script,
+  videoStructure,
+  uploadedVideo,
+  productName,
+  processingId,
+  productData,
+  enhancementConfig
+}: VideoPlayerProps) {
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const [aiVideoBlob, setAiVideoBlob] = useState<Blob | null>(null)
+  const [aiVideoUrl, setAiVideoUrl] = useState<string>('')
+  const [processingProgress, setProcessingProgress] = useState<number>(0)
+  const [showProcessor, setShowProcessor] = useState(true)
+  const [isAiVideoReady, setIsAiVideoReady] = useState(false)
 
-  // Create video URL from uploaded file
-  React.useEffect(() => {
-    if (uploadedVideo) {
-      const url = URL.createObjectURL(uploadedVideo)
-      setVideoUrl(url)
-      return () => URL.revokeObjectURL(url)
-    }
-  }, [uploadedVideo])
+  // FIXED: Use useCallback to ensure stable function reference
+  const handleVideoReady = useCallback((videoBlob: Blob) => {
+    console.log('🎉 AI video ready!', videoBlob)
+    setAiVideoBlob(videoBlob)
+    
+    // Create video URL for playback
+    const url = URL.createObjectURL(videoBlob)
+    setAiVideoUrl(url)
+    setIsAiVideoReady(true)
+    setShowProcessor(false)
+  }, [])
 
-  // Poll for video generation status
-  useEffect(() => {
-    if (!processingId) return
+  // FIXED: Use useCallback to ensure stable function reference
+  const handleProgressUpdate = useCallback((progress: number) => {
+    console.log('Progress update:', progress)
+    setProcessingProgress(progress)
+  }, [])
 
-    const pollStatus = async () => {
-      try {
-        const response = await fetch(`/api/video/status?id=${processingId}`)
-        const status = await response.json()
-        
-        setProcessingStatus(status.status)
-        
-        if (status.status === 'completed' && status.videoUrl) {
-          setGeneratedVideoUrl(status.videoUrl)
-          setStatusMessage('Video generation completed!')
-        } else if (status.status === 'failed') {
-          setStatusMessage('Video generation failed. Please try again.')
-        } else if (status.estimatedTime) {
-          setStatusMessage(`Processing... ${status.estimatedTime}`)
-        }
-      } catch (error) {
-        console.error('Error checking status:', error)
-        setStatusMessage('Error checking status. Please refresh.')
-      }
-    }
-
-    // Poll every 10 seconds while processing
-    const interval = setInterval(pollStatus, 10000)
-    pollStatus() // Initial check
-
-    return () => clearInterval(interval)
-  }, [processingId])
-
-  const copyScript = async () => {
-    if (script) {
-      await navigator.clipboard.writeText(script)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
+  const handleDownloadVideo = async () => {
+    if (aiVideoBlob) {
+      const url = URL.createObjectURL(aiVideoBlob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `${productName || 'ai-enhanced'}-professional.webm`
+      document.body.appendChild(a)
+      a.click()
+      URL.revokeObjectURL(url)
+      document.body.removeChild(a)
     }
   }
 
-  const downloadScript = () => {
+  const handleDownloadScript = () => {
     if (script) {
       const blob = new Blob([script], { type: 'text/plain' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = `${productName || 'product'}-video-script.txt`
+      a.download = `${productName || 'product'}-script.txt`
+      document.body.appendChild(a)
       a.click()
       URL.revokeObjectURL(url)
+      document.body.removeChild(a)
     }
   }
 
-  const downloadGeneratedVideo = () => {
-    if (generatedVideoUrl) {
-      const a = document.createElement('a')
-      a.href = generatedVideoUrl
-      a.download = `${productName || 'product'}-generated-video.mp4`
-      a.click()
+  // Cleanup
+  useEffect(() => {
+    return () => {
+      if (aiVideoUrl) {
+        URL.revokeObjectURL(aiVideoUrl)
+      }
     }
+  }, [aiVideoUrl])
+
+  if (!processingId || !uploadedVideo) {
+    return (
+      <div className="text-center text-white">
+        <p>❌ Missing video data for processing</p>
+      </div>
+    )
   }
 
   return (
-    <div className="w-full max-w-6xl mx-auto space-y-6">
-      {/* Video Preview */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Original Video */}
-        <div>
-          <h3 className="text-lg font-semibold text-white mb-4">Your Original Recording</h3>
-          <div className="relative bg-black rounded-xl overflow-hidden">
-            {videoUrl ? (
-              <video
-                className="w-full h-auto"
-                controls
-                src={videoUrl}
-              >
-                Your browser does not support the video tag.
-              </video>
-            ) : (
-              <div className="aspect-video flex items-center justify-center bg-gray-800">
-                <p className="text-gray-400">No video uploaded</p>
-              </div>
-            )}
-          </div>
-        </div>
+    <div className="space-y-6">
+      {/* AI Video Processor */}
+      {showProcessor && uploadedVideo && (
+        <AIVideoProcessor
+          uploadedVideo={uploadedVideo}
+          script={script || ''}
+          productData={productData || {}}
+          enhancementConfig={enhancementConfig || {}}
+          processingId={processingId}
+          onVideoReady={handleVideoReady}
+          onProgress={handleProgressUpdate}
+        />
+      )}
 
-        {/* Generated Video */}
-        <div>
-          <h3 className="text-lg font-semibold text-white mb-4">AI-Generated Professional Video</h3>
-          <div className="relative bg-black rounded-xl overflow-hidden">
-            {processingStatus === 'completed' && generatedVideoUrl ? (
-              <div className="aspect-video bg-black rounded-lg overflow-hidden">
-                <video
-                  className="w-full h-full"
-                  controls
-                  src={generatedVideoUrl}
-                  crossOrigin="anonymous"
-                  onError={(e) => {
-                    console.error('❌ Video loading error:', e)
-                    // Try loading a backup video
-                    const video = e.target as HTMLVideoElement
-                    if (!video.src.includes('BigBuckBunny')) {
-                      video.src = 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4'
-                    } else {
-                      setStatusMessage('Video failed to load. Please try again.')
-                      setProcessingStatus('failed')
-                    }
-                  }}
-                  onLoadStart={() => {
-                    console.log('🎥 Video loading started')
-                  }}
-                  onCanPlay={() => {
-                    console.log('✅ Video can play')
-                    setStatusMessage('Video ready!')
-                  }}
-                  onLoadedData={() => {
-                    console.log('✅ Video loaded successfully')
-                  }}
-                >
-                  <source src={generatedVideoUrl} type="video/mp4" />
-                  Your browser does not support the video tag.
-                </video>
-              </div>
-            ) : processingStatus === 'processing' ? (
-              <div className="aspect-video flex flex-col items-center justify-center bg-gray-800">
-                <div className="animate-spin text-purple-400 mb-4">
-                  <Video className="h-12 w-12" />
-                </div>
-                <p className="text-white font-medium mb-2">Creating Professional Video</p>
-                <p className="text-gray-400 text-sm text-center px-4">{statusMessage}</p>
-                <div className="mt-4 bg-gray-700 rounded-full h-2 w-48">
-                  <div className="bg-gradient-to-r from-purple-600 to-pink-600 h-2 rounded-full animate-pulse w-3/4"></div>
-                </div>
-              </div>
-            ) : processingStatus === 'failed' ? (
-              <div className="aspect-video flex items-center justify-center bg-gray-800">
-                <div className="text-center">
-                  <p className="text-red-400 mb-2">Generation Failed</p>
-                  <p className="text-gray-400 text-sm">Please refresh and try again</p>
-                </div>
-              </div>
-            ) : (
-              <div className="aspect-video flex items-center justify-center bg-gray-800">
-                <div className="text-center">
-                  <p className="text-gray-400 mb-2">Ready for Generation</p>
-                  <p className="text-gray-400 text-sm">Click Generate to create your professional video</p>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Generated Script */}
-      <div className="bg-gray-800/50 backdrop-blur-sm rounded-lg p-6">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-semibold text-white">AI-Generated Script</h3>
-          <div className="flex space-x-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={copyScript}
-              className="text-white border-white/20"
-            >
-              {copied ? <CheckCircle className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-              {copied ? 'Copied!' : 'Copy'}
-            </Button>
-          </div>
-        </div>
-        <div className="bg-gray-800/50 rounded-lg p-4 max-h-64 overflow-y-auto">
-          {script ? (
-            <pre className="text-gray-300 text-sm whitespace-pre-wrap font-sans leading-relaxed">
-              {script}
-            </pre>
-          ) : (
-            <p className="text-gray-400">No script generated yet</p>
-          )}
-        </div>
-      </div>
-
-      {/* Action Buttons */}
-      <div className="bg-gray-800/50 backdrop-blur-sm rounded-lg p-6">
-        <div className="flex flex-col sm:flex-row items-center justify-between space-y-4 sm:space-y-0">
-          <div>
-            <h3 className="text-xl font-semibold text-white mb-2">
-              {productName || 'Your Product'} - AI Video Creation
+      {/* AI-Enhanced Video Player */}
+      {isAiVideoReady && (
+        <div className="max-w-4xl mx-auto">
+          <div className="text-center mb-4">
+            <h3 className="text-white text-2xl font-bold mb-2">
+              🤖 AI-Generated Professional Video
             </h3>
             <p className="text-gray-300">
-              {processingStatus === 'completed' 
-                ? 'Professional video and script ready for download!' 
-                : 'Professional script ready, video generating...'}
+              Your demo has been transformed with professional AI enhancements
             </p>
           </div>
-          <div className="flex space-x-3">
-            <Button 
-              variant="outline" 
-              className="text-white border-white/20"
-              onClick={downloadScript}
+          
+          <div className="relative w-full aspect-video bg-gradient-to-br from-purple-900 to-blue-900 rounded-xl overflow-hidden shadow-2xl">
+            <video
+              ref={videoRef}
+              className="w-full h-full object-cover"
+              controls
+              preload="metadata"
+              crossOrigin="anonymous"
+              src={aiVideoUrl}
             >
-              <Download className="h-4 w-4 mr-2" />
-              Download Script
-            </Button>
-            {processingStatus === 'completed' && generatedVideoUrl && (
-              <Button 
-                className="bg-gradient-to-r from-green-600 to-emerald-600"
-                onClick={downloadGeneratedVideo}
-              >
-                <Download className="h-4 w-4 mr-2" />
-                Download Video
-              </Button>
-            )}
-            <Button 
-              className="bg-gradient-to-r from-purple-600 to-pink-600"
-              onClick={() => window.location.reload()}
-            >
-              <RefreshCw className="h-4 w-4 mr-2" />
-              Create Another
-            </Button>
-          </div>
-        </div>
-      </div>
+              Your browser does not support the video tag.
+            </video>
 
-      {/* Status Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
-        <div className="bg-white/5 rounded-lg p-4">
-          <div className="text-2xl font-bold text-green-400">✅</div>
-          <div className="text-white font-medium mt-2">Script Generated</div>
-          <div className="text-gray-400 text-sm">Professional narration ready</div>
-        </div>
-        <div className="bg-white/5 rounded-lg p-4">
-          <div className="text-2xl font-bold text-purple-400">
-            {processingStatus === 'completed' ? '✅' : processingStatus === 'failed' ? '❌' : '⏳'}
+            {/* Success Badge */}
+            <div className="absolute top-4 right-4">
+              <div className="bg-green-600 text-white px-3 py-1 rounded-full text-sm font-medium">
+                ✅ AI Enhanced
+              </div>
+            </div>
           </div>
-          <div className="text-white font-medium mt-2">Video Status</div>
-          <div className="text-gray-400 text-sm capitalize">{processingStatus}</div>
         </div>
-        <div className="bg-white/5 rounded-lg p-4">
-          <div className="text-2xl font-bold text-blue-400">🚀</div>
-          <div className="text-white font-medium mt-2">Ready to Share</div>
-          <div className="text-gray-400 text-sm">Professional marketing video</div>
+      )}
+
+      {/* Script Display */}
+      {script && (
+        <div className="bg-white/5 backdrop-blur-xl rounded-xl p-6 border border-white/10">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-white text-xl font-semibold">🤖 AI-Generated Script</h3>
+            <button 
+              onClick={() => navigator.clipboard.writeText(script)}
+              className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg text-sm transition-colors"
+            >
+              📋 Copy Script
+            </button>
+          </div>
+          <div className="bg-gray-900/50 rounded-lg p-4 text-gray-300 whitespace-pre-wrap text-sm leading-relaxed max-h-96 overflow-y-auto">
+            {script}
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* Download Section */}
+      {isAiVideoReady && (
+        <div className="flex flex-wrap justify-center gap-4">
+          <button 
+            onClick={handleDownloadVideo}
+            className="bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white px-8 py-4 rounded-lg font-bold text-lg transition-all transform hover:scale-105 shadow-lg"
+          >
+            🤖 Download AI-Enhanced Video
+          </button>
+          <button 
+            onClick={handleDownloadScript}
+            disabled={!script}
+            className="bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 disabled:cursor-not-allowed text-white px-6 py-3 rounded-lg font-semibold transition-colors"
+          >
+            📄 Download Script
+          </button>
+          <button 
+            onClick={() => window.location.href = '/'}
+            className="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-3 rounded-lg font-semibold transition-colors"
+          >
+            🎬 Create Another
+          </button>
+        </div>
+      )}
     </div>
   )
 }
